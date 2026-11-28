@@ -174,12 +174,12 @@ When `--report-fd` is supplied, the supervisor writes newline-terminated JSON li
 Autonomy integrates with verifiable session ledgers via permissions and tier declarations:
 - `Permit` (`python/src/autonomy/tiers.py`):
   Carries `kinds` (admitted record kinds), `act_families` (permitted write families), and `ungoverned` (boolean). `COMMAND_REACHABLE_FAMILIES = frozenset({"corpus-write", "run", "holdings"})`. `KIND_FAMILIES` maps 24 schema record kinds to write families:
-  - Coordination and assertions: `project`, `question`, `hypothesis`, `topic`, `theme`, `task`, `decision`, `note`, `proposition`, `source-assertion`, `assessment`, `analysis-spec`, `verification`, `dataset`, `source`, `retraction`, `instrument-certification`, `coreference-attestation`, `composite` (mapped to `corpus-write`).
+  - Coordination and assertions: `project`, `question`, `hypothesis`, `topic`, `theme`, `task`, `decision`, `note`, `inclusion`, `proposition`, `source-assertion`, `assessment`, `analysis-spec`, `verification`, `dataset`, `source`, `retraction`, `instrument-certification`, `coreference-attestation`, `composite` (mapped to `corpus-write`).
   - Execution and holdings: `run` and `act-report` (mapped to `run` and `corpus-write`); `holdings-observation` (mapped to `holdings`).
   - Publication: `publication` and `publication-binding` (mapped to `publish`). The `"publish"` family is forbidden in unattended permits (`permit-unknown-family`).
 - `Tier` (`python/src/autonomy/tiers.py`):
   - `REPORT_ONLY`: `name="report-only"`, empty routes and permit.
-  - `COORDINATION`: `name="coordination"`, routes `ORDINARY_COORDINATION_KINDS = ("project", "question", "hypothesis", "topic", "theme", "task", "decision", "note")` to `"corpus-write"`.
+  - `COORDINATION`: `name="coordination"`, routes `ORDINARY_COORDINATION_KINDS = ("project", "question", "hypothesis", "topic", "theme", "task", "decision", "note", "inclusion")` to `"corpus-write"`; `inclusion` is a project's explicit placement of a shared view (coordination v4), written by `science include`.
   - `mints(routes)`: `name="mints"`, maps custom record kinds to reachable act families.
 - `ledger.v1` JSONL lines (`python/src/autonomy/ledger.py`):
   - Each complete line must use canonical UTF-8 JSON with sorted keys, compact separators, literal Unicode and finite numbers. Duplicate keys or any other noncanonical encoding make the ledger unusable. An unterminated final line still marks the ledger incomplete.

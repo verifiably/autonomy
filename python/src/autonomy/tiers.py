@@ -15,7 +15,7 @@ from types import MappingProxyType
 
 COMMAND_REACHABLE_FAMILIES: frozenset[str] = frozenset({"corpus-write", "run", "holdings"})
 ORDINARY_COORDINATION_KINDS: tuple[str, ...] = (
-    "project", "question", "hypothesis", "topic", "theme", "task", "decision", "note",
+    "project", "question", "hypothesis", "topic", "theme", "task", "decision", "note", "inclusion",
 )
 _CORPUS_WRITE = frozenset({"corpus-write"})
 
