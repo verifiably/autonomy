@@ -3,6 +3,7 @@ import pytest
 from autonomy.tiers import (
     COMMAND_REACHABLE_FAMILIES,
     COORDINATION,
+    KIND_FAMILIES,
     REPORT_ONLY,
     Permit,
     TierRefused,
@@ -10,7 +11,7 @@ from autonomy.tiers import (
     tier,
 )
 
-COORD_KINDS = ["decision", "hypothesis", "note", "project", "question", "task", "theme", "topic"]
+COORD_KINDS = ["decision", "hypothesis", "inclusion", "note", "project", "question", "task", "theme", "topic"]
 
 
 def test_report_only_is_the_empty_permit():
@@ -113,3 +114,11 @@ def test_permit_json_round_trip():
 def test_permit_from_json_refuses_malformed(value):
     with pytest.raises(ValueError):
         Permit.from_json(value)
+
+
+def test_the_ordinary_coordination_tier_covers_an_inclusion_and_still_no_publication():
+    """Coordination v4's inclusion is an ordinary coordination kind: a run handle's
+    `include` writes through it. The publication kinds keep their own family."""
+    assert "inclusion" in COORDINATION.permit.to_json()["kinds"]
+    assert KIND_FAMILIES["inclusion"] == frozenset({"corpus-write"})
+    assert not {"publication", "publication-binding"} & set(COORDINATION.permit.to_json()["kinds"])

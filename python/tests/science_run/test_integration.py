@@ -992,3 +992,84 @@ def test_visible_seal_with_failed_directory_sync_keeps_later_foreign_evidence(wo
     corpus = next(row for row in seal["sealed_tips"] if row["role"] == "corpus")
     assert receipt["closing_heads"]["written"][corpus["id"]] != corpus["tip"]
     assert {row["code"] for row in receipt["findings"]} >= {"session-unclosed", "seal-missing", "entry-foreign"}
+
+
+_STAGE_V4 = """
+import json
+from pathlib import Path
+import science
+import sys
+sys.path.insert(0, str(Path(science.__file__).resolve().parents[2] / "tests"))
+from helpers.world import mint_project, mint_view, open_rig, write_cli_config
+from science.config import load_config
+path = write_cli_config(Path(sys.argv[1]), coordination=4)
+with open_rig(load_config(path), ("project", "question")) as (dispatcher, _):
+    project = mint_project(dispatcher, "health")
+    view = mint_view(dispatcher, "question", "nothing in the world yet", "version: science.view-query.v1\\nclauses: []\\n")
+print(json.dumps({"config": str(path), "project": str(project), "view": str(view)}))
+"""
+
+_READ_INCLUSION = """
+import json
+from pathlib import Path
+import sys
+from beliefs.coordination import CoordinationAddress, inclusion_address
+from science.config import ReadContext, load_config
+ctx = ReadContext.open(load_config(Path(sys.argv[1])))
+pair = inclusion_address(CoordinationAddress.parse(sys.argv[2]), CoordinationAddress.parse(sys.argv[3]))
+print(json.dumps([tip.node.facets["coordination"]["status"] for tip in ctx.coordination().tips(pair)]))
+"""
+
+_COORDINATION_ACTOR = r"""
+import json, os, socket, sys
+from pathlib import Path
+token = Path(os.environ["VERIFIABLY_TOKEN_FILE"]).read_text()
+def call(command, invocation, inputs):
+    payload = {"version": "actor.v1", "token": token,
+               "request": {"command": command, "invocation_id": invocation, "inputs": inputs}}
+    with socket.socket(socket.AF_UNIX) as stream:
+        stream.settimeout(30)
+        stream.connect(os.environ["VERIFIABLY_ENDPOINT"])
+        stream.sendall(json.dumps(payload).encode() + b"\n")
+        return json.loads(stream.makefile("rb").readline())
+project, view = sys.argv[1], sys.argv[2]
+print(json.dumps({
+    "select": call("project-select", "select-1", {"target": project}),
+    "include": call("include", "include-1", {"address": view}),
+    "replay": call("include", "include-1", {"address": view}),
+    "views": call("views", "views-1", {}),
+    "publish": call("publish", "publish-1", {"target": project, "destination": "/nowhere"}),
+    "adopt": call("adopt", "adopt-1", {"path": "/nowhere"}),
+}))
+"""
+
+
+def test_a_coordination_run_handle_includes_an_empty_view_and_nothing_outside_its_permit(world):
+    """The ordinary coordination tier reaches a v4 science writer: `include` succeeds once
+    (its replay returns the one record), `views` lists it over the handle, the inclusion
+    persists, and publication and a lifecycle act are refused with no effect."""
+    staged = subprocess.run([str(world.science.with_name("python")), "-c", _STAGE_V4, str(world.root / "v4")],
+                            env=world.env, cwd=world.root, stdin=subprocess.DEVNULL, capture_output=True, timeout=60)
+    assert staged.returncode == 0, staged.stderr.decode()
+    fixture = json.loads(staged.stdout)
+    world.env["SCIENCE_CONFIG"] = fixture["config"]
+    actor = ["/usr/bin/python3", "-I", "-c", _COORDINATION_ACTOR, fixture["project"], fixture["view"]]
+    with _run(world, actor, tier="coordination") as (child, report):
+        opened = _line(report)
+        directory = Path(opened["run_dir"])
+        out, err = child.communicate(timeout=55)
+        assert child.returncode == 0, (err, _disposition(directory), _events(directory))
+        assert _line(report)["disposition"] == "clean"
+    calls = json.loads(out)
+    assert calls["select"]["ok"] and calls["include"]["ok"], calls
+    assert calls["replay"] == calls["include"]
+    assert "[inclusion]" in calls["include"]["text"]
+    assert fixture["view"] in calls["views"]["text"] and "included" in calls["views"]["text"]
+    for denied in ("publish", "adopt"):
+        assert calls[denied]["refusal"]["code"] == "permit-exceeded", calls[denied]
+    persisted = subprocess.run([str(world.science.with_name("python")), "-c", _READ_INCLUSION, fixture["config"],
+                                fixture["project"], fixture["view"]], env=world.env, cwd=world.root,
+                               stdin=subprocess.DEVNULL, capture_output=True, timeout=30)
+    assert persisted.returncode == 0, persisted.stderr.decode()
+    assert json.loads(persisted.stdout) == ["included"]
+    assert not list((world.root / "v4").glob("dest*")) and not Path("/nowhere").exists()
